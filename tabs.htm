@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <meta name="robots" content="noindex, nofollow">
+  <title>Accessible Tabbable Tabs Component</title>
+  <style>
+    /* ---- Basic reset ---- */
+    * { box-sizing: border-box; }
+    html,body{height:100%;margin:0;font-family:Inter, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial;}
+    .container{max-width:900px;margin:48px auto;padding:20px}
+
+    /* ---- Tabs bar ---- */
+    .tabs {
+      display: flex;
+      gap: 8px;
+      align-items: stretch;
+      border-bottom: 2px solid #e6e9ee;
+    }
+
+    .tab {
+      -webkit-appearance: none;
+      appearance: none;
+      background: transparent;
+      border: none;
+      padding: 10px 14px;
+      margin: 0;
+      font-size: 16px;
+      cursor: pointer;
+      border-radius: 8px 8px 0 0;
+      color: #334155;
+      transition: background .15s, color .12s, transform .08s;
+      outline: none;
+    }
+
+    .tab:hover { transform: translateY(-1px); }
+
+    .tab[aria-selected="true"]{
+      background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+      box-shadow: 0 4px 12px rgba(18, 38, 63, 0.06), inset 0 -2px 0 #0ea5a4;
+      color: #0f172a;
+      font-weight: 600;
+    }
+
+    .tab:focus-visible{
+      box-shadow: 0 0 0 3px rgba(14,165,164,0.15);
+    }
+
+    /* small pill indicator under tabs (for visual) */
+    .tabs-indicator{
+      height:3px;
+      background: transparent;
+      position:relative;
+    }
+
+    .tab-panels{padding:18px 10px;background:#fff;border-radius:0 8px 8px 8px;border:1px solid #e6e9ee;margin-top:-1px}
+
+    .tab-panel{display:none}
+    .tab-panel[hidden=false]{display:block}
+
+    /* responsive stack */
+    @media (max-width:600px){
+      .tabs{overflow:auto;padding-bottom:8px}
+      .tab{flex:0 0 auto}
+    }
+
+    /* small extra styles for demo */
+    .demo-note{color:#64748b;font-size:13px;margin-bottom:12px}
+    .panel-heading{font-size:18px;margin:0 0 6px}
+    .panel-content{color:#475569;line-height:1.55}
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h2>Accessible Tabbable Tabs</h2>
+    <p class="demo-note">Keyboard: Left / Right to move, Home / End to jump, Enter / Space to activate a tab. Tabs are ARIA-enabled and maintain proper focus order.</p>
+
+    <!-- Tabs wrapper: role=tablist -->
+    <div class="tabs-wrapper">
+      <div class="tabs" role="tablist" aria-label="Sample tabs">
+        <button id="tab-1" class="tab" role="tab" aria-selected="true" aria-controls="panel-1" tabindex="0">Overview</button>
+        <button id="tab-2" class="tab" role="tab" aria-selected="false" aria-controls="panel-2" tabindex="-1">Details</button>
+        <button id="tab-3" class="tab" role="tab" aria-selected="false" aria-controls="panel-3" tabindex="-1">Settings</button>
+        <button id="tab-4" class="tab" role="tab" aria-selected="false" aria-controls="panel-4" tabindex="-1">Logs</button>
+      </div>
+
+      <div class="tabs-indicator" aria-hidden="true"></div>
+
+      <div class="tab-panels">
+        <section id="panel-1" class="tab-panel" role="tabpanel" aria-labelledby="tab-1" hidden="false">
+          <h3 class="panel-heading">Overview</h3>
+          <div class="panel-content">
+            <p>This is the overview panel. It contains summary information and the default content shown when the tabs component loads.</p>
+          </div>
+        </section>
+
+        <section id="panel-2" class="tab-panel" role="tabpanel" aria-labelledby="tab-2" hidden="true">
+          <h3 class="panel-heading">Details</h3>
+          <div class="panel-content">
+            <p>In the details panel you can place longer content, forms, or other interactive UI. The panel remains keyboard and screen-reader friendly.</p>
+          </div>
+        </section>
+
+        <section id="panel-3" class="tab-panel" role="tabpanel" aria-labelledby="tab-3" hidden="true">
+          <h3 class="panel-heading">Settings</h3>
+          <div class="panel-content">
+            <p>Settings panel — include toggles, inputs and preferences. Ensure controls inside panels have labels and sensible keyboard behaviour.</p>
+          </div>
+        </section>
+
+        <section id="panel-4" class="tab-panel" role="tabpanel" aria-labelledby="tab-4" hidden="true">
+          <h3 class="panel-heading">Logs</h3>
+          <div class="panel-content">
+            <p>Log entries or a table of events can live here. This area is hidden from assistive tech when not active because of the <code>hidden</code> attribute.</p>
+          </div>
+        </section>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    /* Accessible tabs script
+       - Implements roving tabindex: the active tab gets tabindex=0, rest -1
+       - Arrow Left/Right and Home/End navigation
+       - Enter/Space activate (select) the tab
+       - Updates aria-selected and hidden attributes
+    */
+
+    (function(){
+      const tablist = document.querySelector('[role="tablist"]');
+      if(!tablist) return;
+
+      const tabs = Array.from(tablist.querySelectorAll('[role="tab"]'));
+      const panels = tabs.map(t => document.getElementById(t.getAttribute('aria-controls')));
+
+      // helper: set selected index
+      function activateTab(index, setFocus=true){
+        tabs.forEach((tab,i) => {
+          const selected = (i === index);
+          tab.setAttribute('aria-selected', String(selected));
+          tab.tabIndex = selected ? 0 : -1;
+          const panel = document.getElementById(tab.getAttribute('aria-controls'));
+          if(panel){
+            panel.hidden = !selected;
+            panel.setAttribute('aria-hidden', String(!selected));
+          }
+        });
+        if(setFocus) tabs[index].focus();
+      }
+
+      // find initial selected tab or default to 0
+      let current = tabs.findIndex(t => t.getAttribute('aria-selected') === 'true');
+      if(current === -1) current = 0;
+      activateTab(current, false);
+
+      // click handler
+      tabs.forEach((tab, i) => {
+        tab.addEventListener('click', () => { current = i; activateTab(i, true); });
+
+        tab.addEventListener('keydown', (ev) => {
+          const key = ev.key;
+          let newIndex = null;
+
+          if(key === 'ArrowRight' || key === 'Right'){
+            newIndex = (i + 1) % tabs.length;
+            ev.preventDefault();
+            tabs[newIndex].focus();
+          } else if(key === 'ArrowLeft' || key === 'Left'){
+            newIndex = (i - 1 + tabs.length) % tabs.length;
+            ev.preventDefault();
+            tabs[newIndex].focus();
+          } else if(key === 'Home'){
+            ev.preventDefault();
+            tabs[0].focus();
+          } else if(key === 'End'){
+            ev.preventDefault();
+            tabs[tabs.length - 1].focus();
+          } else if(key === 'Enter' || key === ' '){
+            // Space or Enter activates the tab
+            ev.preventDefault();
+            current = i;
+            activateTab(i, true);
+          }
+        });
+
+        // If focus moves (not activation), update tabindex so only focused tab has tabindex=0
+        tab.addEventListener('focus', () => {
+          tabs.forEach((t) => t.tabIndex = -1);
+          tab.tabIndex = 0;
+        });
+      });
+
+      // Optional: support activation when focus leaves via pointer to allow updates to indicator, etc.
+      // (No visual indicator element updating here, but could be extended)
+
+      // Expose a small API on the tablist element for programmatic control
+      tablist.tabAPI = {
+        select: (index) => {
+          if(index >= 0 && index < tabs.length){
+            current = index; activateTab(index, true);
+          }
+        },
+        getSelectedIndex: () => current
+      };
+
+    })();
+  </script>
+</body>
+</html>

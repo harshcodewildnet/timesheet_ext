@@ -1,0 +1,180 @@
+
+// Store previous status when the dropdown gets focus
+document.querySelector('#tasktablebody').addEventListener('focusin', function (e) {
+    if (e.target && e.target.name === 'status-dropdown') {
+        e.target.setAttribute('data-previous', e.target.value);
+    }
+});
+
+
+document.querySelector('#tasktablebody').addEventListener('change', function (e) {
+    if (e.target && e.target.name === 'status-dropdown') {
+        const row = e.target.closest('tr');
+        const taskId = row.dataset.taskId;
+        const newStatus = parseInt(e.target.value);
+        const previousStatus = e.target.getAttribute('data-previous');
+        const commentInput = row.querySelector('input[name="comment"]').value;
+
+        if (newStatus === -1) {
+            // Show popup to enter comment
+            showCommentPopup((popupComment) => {
+                if (popupComment.trim() === '') {
+                    // showToast('Comment is Empty.', true);
+                    e.target.value = previousStatus; // Reset dropdown to previous status
+                    return;
+                }
+
+                updateTaskStatus(taskId, newStatus, popupComment);
+                row.querySelector('input[name="comment"]').value = popupComment;
+                // Hide Alert Manually
+                hideAlert();
+
+            }, () => {
+                // On Cancel, reset dropdown to previous value
+                e.target.value = previousStatus;
+                showToast('Comment is required to disapprove task', true);
+            });
+        } else {
+            updateTaskStatus(taskId, newStatus, commentInput);
+        }
+    }
+});
+
+
+
+// document.querySelector('#tasktablebody').addEventListener('blur', function (e) {
+//     if (e.target.name === 'comment') {
+//         const row = e.target.closest('tr');
+//         const taskId = row.getAttribute('data-task-id');
+//         const status = row.querySelector('.status-dropdown').value;
+//         const comment = e.target.value;
+
+//         updateTaskStatus(taskId, status, comment);
+//     }
+// }, true); // Use capture phase to catch blur events
+
+document.querySelector('#tasktablebody').addEventListener('change', function (e) {
+    if (e.target && e.target.name === 'comment') {
+        const row = e.target.closest('tr');
+        const taskId = row.dataset.taskId;
+        const status = row.querySelector('select[name="status-dropdown"]').value;
+        const comment = e.target.value;
+        if (comment.length > 300) {
+            showToast('Warning : Comment larger than 300 characters !', true);
+            e.target.value = '';
+            return;
+        }
+        updateTaskStatus(taskId, status, comment);
+    }
+});
+
+document.addEventListener('input', (e) => {
+    if (e.target.id === 'popup-comment-input') {
+        document.getElementById('popup-comment-error').textContent = '';
+    }
+});
+
+
+
+function updateTaskStatus(taskId, status, comment) {
+    fetch('api/update-task-status', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ task_id: taskId, status: status, comment: comment })
+    })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                // Show green border
+                const row = document.querySelector(`tr[data-task-id="${taskId}"]`);
+                row.classList.add('row-saved');
+
+                // Remove border after 2 seconds
+                setTimeout(() => {
+                    row.classList.remove('row-saved');
+                    applyFilters();
+                }, 3000);
+
+                // Show toast
+                showToast('Status Updated!');
+                // applyFilters();
+            } else {
+                showToast('Save Failed!', true);
+            }
+        })
+        .catch(error => {
+            console.error('Error:', error);
+            showToast('Error Saving!', true);
+        });
+}
+
+
+function showCommentPopup(onConfirm, onCancel) {
+    showAlert('Please enter comment for disapproval:', function () {
+        const comment = document.getElementById('popup-comment-input').value.trim();
+        const errorEl = document.getElementById('popup-comment-error');
+
+        if (comment === '') {
+            errorEl.textContent = 'Comment is empty.';
+            return; // Don't close the popup
+        }
+        else if (comment.length > 300) {
+            errorEl.textContent = 'Warning : Comment larger than 300 characters !';
+            return;
+        }
+
+        // Clear any previous errors
+        errorEl.textContent = '';
+        onConfirm(comment); // Pass valid comment
+
+    }, function () {
+        if (onCancel) onCancel();
+    }, 'Submit', 'Cancel');
+
+    document.getElementById('alert-message').innerHTML = `
+        <label>Please enter comment for disapproval:</label><br>
+        <input type="text" id="popup-comment-input" placeholder="Enter comment" style="margin-top:10px;width:90%;" />
+        <p id="popup-comment-error" style="color: red; font-size: 13px; margin-top: 5px;"></p>
+    `;
+}
+
+
+document.getElementById('bulk-approve-btn').addEventListener('click', () => {
+    const selectedRows = document.querySelectorAll('.select-task:checked');
+    if (selectedRows.length === 0) {
+        showToast('Please select at least one task to approve.');
+        return;
+    }
+
+    const updates = [];
+
+    selectedRows.forEach(cb => {
+        const row = cb.closest('tr');
+        const taskId = row.getAttribute('data-task-id');
+        const comment = row.querySelector('input[name="comment"]').value.trim();
+
+        // You can decide whether to enforce comment for bulk approvals or not
+        updates.push({
+            task_id: taskId,
+            status: 1, // Approved
+            comment: comment
+        });
+    });
+    // console.log(updates);
+    // Send to backend
+    fetch('api/bulk-approve', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tasks: updates })
+    })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                showToast('Tasks approved successfully!');
+                applyFilters(); // Reload task list
+            } else {
+                showToast('Error approving tasks.');
+            }
+        })
+        .catch(error => console.error('Error:', error));
+});
